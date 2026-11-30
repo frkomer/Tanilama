@@ -1,3 +1,4 @@
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $baseUrl = "https://" + "://github.com"
 
 function Arac-Calistir-Temizle {
@@ -5,10 +6,17 @@ function Arac-Calistir-Temizle {
     $geciciKlasor = Join-Path $env:TEMP "FRK_Tool_$(Get-Random)"
     New-Item -ItemType Directory -Force -Path $geciciKlasor | Out-Null
     $indirilen = Join-Path $geciciKlasor $DosyaAdi
+    $tamAdres = "$baseUrl/$DosyaAdi"
     Write-Host "`nDownloading tool from FRKOMER Cloud... / Arac bulut sunucudan indiriliyor..." -ForegroundColor Yellow
-    curl.exe -L "$baseUrl/$DosyaAdi" -o "$indirilen" --silent
+    try {
+        Invoke-WebRequest -Uri $tamAdres -OutFile $indirilen -UserAgent "Mozilla/5.0" -UseBasicParsing -ErrorAction Stop
+    } catch {
+        Write-Host "ERROR / HATA ($tamAdres): $($_.Exception.Message)" -ForegroundColor Red
+        Remove-Item $geciciKlasor -Recurse -Force -ErrorAction SilentlyContinue
+        return
+    }
     if (-not (Test-Path $indirilen) -or (Get-Item $indirilen).Length -lt 50000) {
-        Write-Host "ERROR: Download failed! / HATA: Arac sunucudan indirilemedi!" -ForegroundColor Red
+        Write-Host "ERROR: File empty or blocked! / HATA: Dosya bos indi veya ag tarafindan engellendi!" -ForegroundColor Red
         Remove-Item $geciciKlasor -Recurse -Force -ErrorAction SilentlyContinue
         return
     }
