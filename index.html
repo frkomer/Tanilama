@@ -1,5 +1,4 @@
-
-$baseUrl = "https://github.com"
+$baseUrl = "https://" + "://github.com"
 
 function Arac-Calistir-Temizle {
     param([string]$DosyaAdi, [string]$Tip, [string]$ArananExe)
@@ -8,8 +7,8 @@ function Arac-Calistir-Temizle {
     $indirilen = Join-Path $geciciKlasor $DosyaAdi
     Write-Host "`nDownloading tool from FRKOMER Cloud... / Arac bulut sunucudan indiriliyor..." -ForegroundColor Yellow
     curl.exe -L "$baseUrl/$DosyaAdi" -o "$indirilen" --silent
-    if (-not (Test-Path $indirilen)) {
-        Write-Host "ERROR: Download failed! / HATA: Arac indirilemedi!" -ForegroundColor Red
+    if (-not (Test-Path $indirilen) -or (Get-Item $indirilen).Length -lt 50000) {
+        Write-Host "ERROR: Download failed! / HATA: Arac sunucudan indirilemedi!" -ForegroundColor Red
         Remove-Item $geciciKlasor -Recurse -Force -ErrorAction SilentlyContinue
         return
     }
@@ -39,33 +38,36 @@ function Arac-Calistir-Temizle {
     Write-Host "Tool cleaned cleanly! / Arac iz birakmadan temizlendi!" -ForegroundColor Green
 }
 
-Write-Host "=== SYSTEM DIAGNOSTICS & PORTABLE SUITE / TANILAMA & DONANIM ANALIZI ===" -ForegroundColor Cyan
-Write-Host "1 - Quick Hardware & OS Summary   (Islemci, RAM, Anakart, Seri No ozeti)" -ForegroundColor Yellow
-Write-Host "2 - Disk Health & Temp (CDI)      (SSD/HDD saglik ve sicaklik kontrolu)" -ForegroundColor Yellow
-Write-Host "3 - Full Hardware & Sensors       (HWiNFO64 detayli donanim ve sicaklik analizi)" -ForegroundColor Yellow
-Write-Host "4 - Startup & Hidden Services     (Autoruns64 baslangic ve gizli servis denetimi)" -ForegroundColor Yellow
-Write-Host "5 - Advanced Process Manager      (Process Explorer gelismis gorev yoneticisi)" -ForegroundColor Yellow
-Write-Host "6 - Force Uninstall & Cleaner     (Revo Uninstaller inatci program/kalinti silici)" -ForegroundColor Yellow
-Write-Host "7 - Laptop Battery Health Report  (Batarya asinma ve kapasite raporu olustur)" -ForegroundColor Yellow
-Write-Host "8 - Windows RAM Memory Test       (Yeniden baslatip donanimsal RAM testi yap)" -ForegroundColor Yellow
+Write-Host "=== SYSTEM DIAGNOSTICS, LICENSE & PORTABLE SUITE / TANILAMA & DONANIM ===" -ForegroundColor Cyan
+Write-Host "1 - Hardware & Windows OEM Key   (Donanim, Seri No ve BIOS Lisans Anahtari)" -ForegroundColor Yellow
+Write-Host "2 - Disk Health & Temp (CDI)     (SSD/HDD saglik ve sicaklik kontrolu)" -ForegroundColor Yellow
+Write-Host "3 - Full Hardware & Sensors      (HWiNFO64 detayli donanim ve sicaklik analizi)" -ForegroundColor Yellow
+Write-Host "4 - Startup & Hidden Services    (Autoruns64 baslangic ve gizli servis denetimi)" -ForegroundColor Yellow
+Write-Host "5 - Advanced Process Manager     (Process Explorer gelismis gorev yoneticisi)" -ForegroundColor Yellow
+Write-Host "6 - Force Uninstall & Cleaner    (Revo Uninstaller inatci program/kalinti silici)" -ForegroundColor Yellow
+Write-Host "7 - Laptop Battery Health Report (Batarya asinma ve kapasite raporu olustur)" -ForegroundColor Yellow
+Write-Host "8 - Network Info & File Sharing  (IP bilgisi ve Ofis ici dosya paylasimini ac)" -ForegroundColor Yellow
+Write-Host "9 - Windows RAM Memory Test      (Yeniden baslatip donanimsal RAM testi yap)" -ForegroundColor Yellow
 
-$sec = Read-Host "`nSelect Option / Islem Secin (1-8)"
-if ($sec -notin @("1","2","3","4","5","6","7","8")) { Read-Host "Invalid / Gecersiz secim! Enter"; return }
+$sec = Read-Host "`nSelect Option / Islem Secin (1-9)"
+if ($sec -notin @("1","2","3","4","5","6","7","8","9")) { Read-Host "Invalid / Gecersiz secim! Enter"; return }
 
 if ($sec -eq "1") {
     $cs = Get-CimInstance Win32_ComputerSystem
     $cpu = Get-CimInstance Win32_Processor | Select-Object -First 1
     $os = Get-CimInstance Win32_OperatingSystem
     $bios = Get-CimInstance Win32_BIOS
+    $oemKey = (Get-CimInstance -Query "select * from SoftwareLicensingService").OA3xOriginalProductKey
     $gpu = (Get-CimInstance Win32_VideoController).Name -join " + "
     $ramGB = [math]::Round($cs.TotalPhysicalMemory / 1GB, 1)
-    Write-Host "`n--- SYSTEM SUMMARY / SISTEM OZETI ---" -ForegroundColor Green
+    Write-Host "`n--- SYSTEM & LICENSE SUMMARY / SISTEM & LISANS OZETI ---" -ForegroundColor Green
     Write-Host "Brand / Marka   : $($cs.Manufacturer) $($cs.Model)"
     Write-Host "Serial / SeriNo : $($bios.SerialNumber)"
     Write-Host "CPU / Islemci   : $($cpu.Name)"
     Write-Host "RAM / Bellek    : $ramGB GB"
     Write-Host "GPU / EkranKarti: $gpu"
     Write-Host "OS / IsletimSis : $($os.Caption) ($($os.OSArchitecture))"
+    if ($oemKey) { Write-Host "BIOS OEM Key    : $oemKey" -ForegroundColor Cyan }
 }
 
 if ($sec -eq "2") { Arac-Calistir-Temizle "CrystalDiskInfo9_9_5Ads.exe" "SETUP" "DiskInfo64.exe" }
@@ -82,6 +84,13 @@ if ($sec -eq "7") {
 }
 
 if ($sec -eq "8") {
+    Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.InterfaceAlias -notmatch "Loopback" } | Format-Table InterfaceAlias, IPAddress -AutoSize
+    netsh advfirewall firewall set rule group="File and Printer Sharing" new enable=Yes | Out-Null
+    netsh advfirewall firewall set rule group="Network Discovery" new enable=Yes | Out-Null
+    Write-Host "Network Discovery & File Sharing enabled! / Ag bulma ve dosya paylasimi acildi!" -ForegroundColor Green
+}
+
+if ($sec -eq "9") {
     if ((Read-Host "PC will reboot for RAM test. Type EVET / RAM testi icin PC yeniden baslayacak, EVET yazin") -in @("YES","EVET","yes","evet")) {
         Start-Process "mdsched.exe"
     }
