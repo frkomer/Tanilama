@@ -1,1 +1,90 @@
 
+$baseUrl = "https://github.com"
+
+function Arac-Calistir-Temizle {
+    param([string]$DosyaAdi, [string]$Tip, [string]$ArananExe)
+    $geciciKlasor = Join-Path $env:TEMP "FRK_Tool_$(Get-Random)"
+    New-Item -ItemType Directory -Force -Path $geciciKlasor | Out-Null
+    $indirilen = Join-Path $geciciKlasor $DosyaAdi
+    Write-Host "`nDownloading tool from FRKOMER Cloud... / Arac bulut sunucudan indiriliyor..." -ForegroundColor Yellow
+    curl.exe -L "$baseUrl/$DosyaAdi" -o "$indirilen" --silent
+    if (-not (Test-Path $indirilen)) {
+        Write-Host "ERROR: Download failed! / HATA: Arac indirilemedi!" -ForegroundColor Red
+        Remove-Item $geciciKlasor -Recurse -Force -ErrorAction SilentlyContinue
+        return
+    }
+    if ($Tip -eq "EXE") {
+        Write-Host "Launching tool; will auto-clean when closed! / Arac aciliyor, kapatinca otomatik temizlenecek!" -ForegroundColor Green
+        Start-Process -FilePath $indirilen -Wait
+    } elseif ($Tip -eq "ZIP") {
+        Expand-Archive -Path $indirilen -DestinationPath $geciciKlasor -Force
+        $exe = Get-ChildItem -Path $geciciKlasor -Filter $ArananExe -Recurse | Select-Object -First 1
+        if ($exe) {
+            Write-Host "Launching portable tool; will auto-clean when closed! / Tasinabilir arac aciliyor, kapatinca silinecek!" -ForegroundColor Green
+            Start-Process -FilePath $exe.FullName -Wait
+        }
+    } elseif ($Tip -eq "SETUP") {
+        Write-Host "Installing silently... / Sessiz kurulum yapiliyor..." -ForegroundColor Yellow
+        Start-Process -FilePath $indirilen -ArgumentList "/VERYSILENT /NORESTART" -Wait
+        $cdiExe = Get-ChildItem -Path "$env:ProgramFiles", "${env:ProgramFiles(x86)}" -Filter $ArananExe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($cdiExe) {
+            Write-Host "Launching tool; will auto-uninstall when closed! / Aciliyor, kapatinca otomatik kaldirilacak!" -ForegroundColor Green
+            Start-Process -FilePath $cdiExe.FullName -Wait
+            $unins = Join-Path $cdiExe.DirectoryName "unins000.exe"
+            if (Test-Path $unins) { Start-Process -FilePath $unins -ArgumentList "/VERYSILENT /NORESTART" -Wait }
+            Remove-Item -Path $cdiExe.DirectoryName -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+    Remove-Item $geciciKlasor -Recurse -Force -ErrorAction SilentlyContinue
+    Write-Host "Tool cleaned cleanly! / Arac iz birakmadan temizlendi!" -ForegroundColor Green
+}
+
+Write-Host "=== SYSTEM DIAGNOSTICS & PORTABLE SUITE / TANILAMA & DONANIM ANALIZI ===" -ForegroundColor Cyan
+Write-Host "1 - Quick Hardware & OS Summary   (Islemci, RAM, Anakart, Seri No ozeti)" -ForegroundColor Yellow
+Write-Host "2 - Disk Health & Temp (CDI)      (SSD/HDD saglik ve sicaklik kontrolu)" -ForegroundColor Yellow
+Write-Host "3 - Full Hardware & Sensors       (HWiNFO64 detayli donanim ve sicaklik analizi)" -ForegroundColor Yellow
+Write-Host "4 - Startup & Hidden Services     (Autoruns64 baslangic ve gizli servis denetimi)" -ForegroundColor Yellow
+Write-Host "5 - Advanced Process Manager      (Process Explorer gelismis gorev yoneticisi)" -ForegroundColor Yellow
+Write-Host "6 - Force Uninstall & Cleaner     (Revo Uninstaller inatci program/kalinti silici)" -ForegroundColor Yellow
+Write-Host "7 - Laptop Battery Health Report  (Batarya asinma ve kapasite raporu olustur)" -ForegroundColor Yellow
+Write-Host "8 - Windows RAM Memory Test       (Yeniden baslatip donanimsal RAM testi yap)" -ForegroundColor Yellow
+
+$sec = Read-Host "`nSelect Option / Islem Secin (1-8)"
+if ($sec -notin @("1","2","3","4","5","6","7","8")) { Read-Host "Invalid / Gecersiz secim! Enter"; return }
+
+if ($sec -eq "1") {
+    $cs = Get-CimInstance Win32_ComputerSystem
+    $cpu = Get-CimInstance Win32_Processor | Select-Object -First 1
+    $os = Get-CimInstance Win32_OperatingSystem
+    $bios = Get-CimInstance Win32_BIOS
+    $gpu = (Get-CimInstance Win32_VideoController).Name -join " + "
+    $ramGB = [math]::Round($cs.TotalPhysicalMemory / 1GB, 1)
+    Write-Host "`n--- SYSTEM SUMMARY / SISTEM OZETI ---" -ForegroundColor Green
+    Write-Host "Brand / Marka   : $($cs.Manufacturer) $($cs.Model)"
+    Write-Host "Serial / SeriNo : $($bios.SerialNumber)"
+    Write-Host "CPU / Islemci   : $($cpu.Name)"
+    Write-Host "RAM / Bellek    : $ramGB GB"
+    Write-Host "GPU / EkranKarti: $gpu"
+    Write-Host "OS / IsletimSis : $($os.Caption) ($($os.OSArchitecture))"
+}
+
+if ($sec -eq "2") { Arac-Calistir-Temizle "CrystalDiskInfo9_9_5Ads.exe" "SETUP" "DiskInfo64.exe" }
+if ($sec -eq "3") { Arac-Calistir-Temizle "HWiNFO64.exe" "EXE" "" }
+if ($sec -eq "4") { Arac-Calistir-Temizle "Autoruns64.exe" "EXE" "" }
+if ($sec -eq "5") { Arac-Calistir-Temizle "procexp64.exe" "EXE" "" }
+if ($sec -eq "6") { Arac-Calistir-Temizle "RevoUninstaller.zip" "ZIP" "RevoUPort.exe" }
+
+if ($sec -eq "7") {
+    $rapor = "$env:TEMP\battery-report.html"
+    powercfg /batteryreport /output "$rapor" | Out-Null
+    if (Test-Path $rapor) { Start-Process "$rapor"; Write-Host "Battery report opened! / Batarya raporu tarayicida acildi!" -ForegroundColor Green }
+    else { Write-Host "No battery detected! / Batarya bulunamadi (Masaustu PC olabilir)." -ForegroundColor Red }
+}
+
+if ($sec -eq "8") {
+    if ((Read-Host "PC will reboot for RAM test. Type EVET / RAM testi icin PC yeniden baslayacak, EVET yazin") -in @("YES","EVET","yes","evet")) {
+        Start-Process "mdsched.exe"
+    }
+}
+
+Read-Host "`nPress Enter to exit / Cikmak icin Enter'a basin"
